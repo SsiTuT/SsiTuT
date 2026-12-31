@@ -1,0 +1,42 @@
+name: Lavender snake
+on:
+  schedule:
+    - cron: '23 15 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/snake.yml']
+permissions:
+  contents: write
+concurrency: lavender-snake
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: Platane/snk/svg-only@d8f6715049803e982ee5ff501b6b9b7d5deeb09b
+        with:
+          github_user_name: ${{ github.repository_owner }}
+          outputs: |
+            dist/snake.svg?color_snake=#7c5fd4&color_dots=#f0ecfb,#ddd6fe,#c4b5fd,#9f8fef,#6d55c4
+            dist/snake-dark.svg?color_snake=#d8b4fe&color_dots=#1a1728,#2d254a,#4c3d7a,#7c5fd4,#c4b5fd
+      - name: Publish both themes
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          for f in snake.svg snake-dark.svg; do grep -q '@keyframes' "$f"; done
+          git init -b output
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          gh auth setup-git
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          if git ls-remote --exit-code origin refs/heads/output; then
+            git fetch --depth=1 origin output
+            git reset --mixed FETCH_HEAD
+          fi
+          git add snake.svg snake-dark.svg
+          git diff --cached --quiet && exit 0
+          git commit -m 'Refresh lavender contribution snake'
+          git push origin HEAD:output
